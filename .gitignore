@@ -1,0 +1,16 @@
+# Local environment and secret files - never commit credentials
+.env
+.env.*
+!.env.example
+*.secret.yaml
+*.log
+
+# Local rendered/credential artifacts
+/tmp/
+*.tmp
+*.rendered
+
+# Editor / OS artifacts
+__pycache__/
+*.pyc
+.DS_Store

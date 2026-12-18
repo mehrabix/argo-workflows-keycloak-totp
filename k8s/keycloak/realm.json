@@ -1,0 +1,75 @@
+{
+  "realm": "argo",
+  "displayName": "Argo Workflows",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "registrationEmailAsUsername": false,
+  "rememberMe": false,
+  "verifyEmail": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": false,
+  "editUsernameAllowed": false,
+  "requiredCredentials": [
+    "password"
+  ],
+  "otpPolicyType": "totp",
+  "otpPolicyAlgorithm": "HmacSHA1",
+  "otpPolicyInitialCounter": 0,
+  "otpPolicyDigits": 6,
+  "otpPolicyLookAheadWindow": 1,
+  "otpPolicyPeriod": 30,
+  "otpPolicyCodeReusable": false,
+  "otpSupportedApplications": [
+    "totpAppGoogleName",
+    "totpAppFreeOTPName",
+    "totpAppMicrosoftAuthenticatorName"
+  ],
+  "requiredActions": [
+    {
+      "alias": "CONFIGURE_TOTP",
+      "name": "Configure OTP",
+      "providerId": "CONFIGURE_TOTP",
+      "enabled": true,
+      "defaultAction": true,
+      "priority": 54,
+      "config": {}
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "argo-workflows",
+      "name": "Argo Workflows",
+      "description": "Argo Workflows OIDC client with mandatory TOTP authentication",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "bearerOnly": false,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "consentRequired": false,
+      "fullScopeAllowed": true,
+      "secret": "__ARGO_OIDC_CLIENT_SECRET__",
+      "rootUrl": "http://localhost:2746",
+      "baseUrl": "/",
+      "redirectUris": [
+        "http://localhost:2746/oauth2/callback",
+        "http://127.0.0.1:2746/oauth2/callback",
+        "https://localhost:2746/oauth2/callback",
+        "https://127.0.0.1:2746/oauth2/callback"
+      ],
+      "webOrigins": [
+        "http://localhost:2746",
+        "http://127.0.0.1:2746",
+        "https://localhost:2746",
+        "https://127.0.0.1:2746"
+      ],
+      "attributes": {
+        "post.logout.redirect.uris": "http://localhost:2746/*##http://127.0.0.1:2746/*##https://localhost:2746/*##https://127.0.0.1:2746/*"
+      }
+    }
+  ]
+}

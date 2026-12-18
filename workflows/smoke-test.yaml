@@ -1,0 +1,78 @@
+# =============================================================================
+# Argo Workflows smoke-test DAG.
+#
+# Runs under the workflow ServiceAccount created by the official chart
+# (workflow.serviceAccount.create: true, workflow.rbac.create: true).
+#
+# Validates:
+#   1. hello                 - basic container execution
+#   2. verify-airflow-image  - pinned Airflow/DagSmith/TOTP packages
+#
+# Submit with:
+#   kubectl -n argo create -f workflows/smoke-test.yaml
+#   kubectl -n argo get workflows
+# =============================================================================
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: keycloak-totp-smoke-
+  namespace: argo
+  labels:
+    app.kubernetes.io/part-of: argo-workflows-keycloak-totp
+spec:
+  serviceAccountName: argo-workflow
+  entrypoint: main
+  ttlStrategy:
+    secondsAfterCompletion: 3600
+  templates:
+    - name: main
+      dag:
+        tasks:
+          - name: hello
+            template: hello
+          - name: verify-airflow-image
+            template: verify-airflow-image
+            dependencies:
+              - hello
+    - name: hello
+      container:
+        image: busybox:1.36
+        imagePullPolicy: IfNotPresent
+        command:
+          - sh
+          - -c
+        args:
+          - |
+            set -eu
+            echo "Argo Workflows Keycloak TOTP smoke test OK"
+            date -u
+    - name: verify-airflow-image
+      container:
+        image: ghcr.io/mehrabix/airflow-totp:3.4.1-dagsmith
+        imagePullPolicy: IfNotPresent
+        command:
+          - bash
+          - -c
+        args:
+          - |
+            set -euo pipefail
+            python - <<'PY'
+            import importlib.metadata as metadata
+            import pyotp  # noqa: F401
+            import segno  # noqa: F401
+
+            versions = {
+                "apache-airflow": metadata.version("apache-airflow"),
+                "airflow-dagsmith": metadata.version("airflow-dagsmith"),
+                "pyotp": metadata.version("pyotp"),
+                "segno": metadata.version("segno"),
+            }
+            for name, version in versions.items():
+                print(f"{name}=={version}")
+            assert versions["airflow-dagsmith"] == "0.2.0"
+            assert versions["pyotp"] == "2.12.5"
+            assert versions["segno"] == "1.6.6"
+            PY
+            test -f /opt/airflow/totp_auth/auth_manager.py
+            test -f /opt/airflow/totp_auth/security_manager.py
+            echo "TOTP auth manager modules present"

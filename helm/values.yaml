@@ -1,0 +1,114 @@
+# Official Argo Workflows Helm chart values with Keycloak OIDC SSO.
+#
+# Chart:   argo/argo-workflows (https://argoproj.github.io/argo-helm)
+# Version: 2.0.22
+# App:     v4.1.7
+#
+# Authentication uses Argo Workflows' official SSO auth mode with Keycloak as
+# the OIDC provider. Keycloak enforces a mandatory TOTP (Google Authenticator
+# compatible) enrollment on first login and requires the 6-digit code on later
+# logins.
+#
+# The OIDC client ID/secret are read from the Kubernetes Secret
+# `argo/argo-server-sso`, created by scripts/deploy.sh. No secret values are
+# stored in this file.
+#
+# The Keycloak issuer must be reachable from inside the Argo server pod. Since
+# Keycloak is exposed as a NodePort (30080) on the node, scripts/deploy.sh also
+# passes a generated `server.hostAliases` override mapping `keycloak.localhost`
+# to the node InternalIP (the value is environment-specific and is not stored
+# in git).
+
+images:
+  pullPolicy: IfNotPresent
+
+# Keep all Argo resources (except CRDs) namespaced to the release namespace.
+singleNamespace: true
+
+crds:
+  install: true
+  keep: true
+  full: true
+
+server:
+  enabled: true
+  serviceType: ClusterIP
+  servicePort: 2746
+  # Local development over HTTP; put TLS in front for production.
+  secure: false
+  serviceAccount:
+    create: true
+  rbac:
+    create: true
+  # SSO only: every interactive and API session must come from Keycloak, which
+  # requires the 6-digit TOTP code for the test user.
+  authModes:
+    - sso
+  sso:
+    enabled: true
+    issuer: http://keycloak.localhost:30080/realms/argo
+    clientId:
+      name: argo-server-sso
+      key: client-id
+    clientSecret:
+      name: argo-server-sso
+      key: client-secret
+    redirectUrl: http://localhost:2746/oauth2/callback
+    scopes:
+      - openid
+      - profile
+      - email
+    rbac:
+      enabled: true
+
+workflow:
+  serviceAccount:
+    create: true
+    name: argo-workflow
+  rbac:
+    create: true
+
+controller:
+  rbac:
+    create: true
+
+# SSO RBAC mapping: Argo Server maps an authenticated Keycloak user to this
+# ServiceAccount, whose RBAC (via the chart-managed argo-workflows-server Role)
+# authorizes Argo API/UI operations. The token Secret is required on
+# Kubernetes 1.24+ where ServiceAccount tokens are no longer auto-created.
+extraObjects:
+  - apiVersion: v1
+    kind: ServiceAccount
+    metadata:
+      name: argo-sso-user
+      namespace: argo
+      labels:
+        app.kubernetes.io/part-of: argo-workflows-keycloak-totp
+      annotations:
+        workflows.argoproj.io/rbac-rule: "true"
+        workflows.argoproj.io/rbac-rule-precedence: "0"
+  - apiVersion: v1
+    kind: Secret
+    metadata:
+      name: argo-sso-user.service-account-token
+      namespace: argo
+      labels:
+        app.kubernetes.io/part-of: argo-workflows-keycloak-totp
+      annotations:
+        kubernetes.io/service-account.name: argo-sso-user
+    type: kubernetes.io/service-account-token
+  - apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata:
+      name: argo-sso-user
+      namespace: argo
+      labels:
+        app.kubernetes.io/part-of: argo-workflows-keycloak-totp
+    roleRef:
+      apiGroup: rbac.authorization.k8s.io
+      kind: Role
+      name: argo-workflows-server
+    subjects:
+      - kind: ServiceAccount
+        name: argo-sso-user
+        namespace: argo

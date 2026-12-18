@@ -148,6 +148,11 @@ if [[ -z "$(kubectl -n "$ARGO_NAMESPACE" get secret argo-sso-user.service-accoun
   exit 1
 fi
 
+if [[ "${DEPLOY_HORIZON:-1}" != "0" ]]; then
+  echo "7/7 Deploying git-based Horizon WorkflowTemplate sync..."
+  "$ROOT_DIR/scripts/deploy-horizon.sh"
+fi
+
 cat <<'EOF'
 
 Keycloak + Argo Workflows SSO with mandatory TOTP is ready.
@@ -164,4 +169,8 @@ Verify the full TOTP flow end to end:
   ./scripts/verify-totp.sh
 
 Open http://localhost:2746 and click Login with SSO.
+
+Horizon WorkflowTemplates are synced from
+https://github.com/mehrabix/argo-horizon-workflows (namespace argo).
+Configure Secret argo/horizon-credentials for tasks that call the Horizon API.
 EOF

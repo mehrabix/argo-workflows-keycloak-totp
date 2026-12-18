@@ -1,0 +1,158 @@
+# =============================================================================
+# Git-based Horizon WorkflowTemplate sync for Argo Workflows.
+#
+# - git-sync polls https://github.com/mehrabix/argo-horizon-workflows (main)
+#   into a shared emptyDir every 30 seconds.
+# - The applier container runs `kubectl apply` on workflowtemplates/*.yaml and
+#   prunes WorkflowTemplates removed from the repository.
+#
+# No credentials or secret values are stored here.
+# =============================================================================
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: horizon-template-sync
+  namespace: argo
+  labels:
+    app.kubernetes.io/name: horizon-template-sync
+    app.kubernetes.io/part-of: horizon
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: horizon-template-sync
+  namespace: argo
+  labels:
+    app.kubernetes.io/name: horizon-template-sync
+    app.kubernetes.io/part-of: horizon
+rules:
+  - apiGroups:
+      - argoproj.io
+    resources:
+      - workflowtemplates
+    verbs:
+      - get
+      - list
+      - watch
+      - create
+      - update
+      - patch
+      - delete
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: horizon-template-sync
+  namespace: argo
+  labels:
+    app.kubernetes.io/name: horizon-template-sync
+    app.kubernetes.io/part-of: horizon
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: horizon-template-sync
+subjects:
+  - kind: ServiceAccount
+    name: horizon-template-sync
+    namespace: argo
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: horizon-template-sync-script
+  namespace: argo
+  labels:
+    app.kubernetes.io/name: horizon-template-sync
+    app.kubernetes.io/part-of: horizon
+data:
+  sync.sh: |
+    #!/bin/sh
+    set -eu
+    DIR=/git/repo/workflowtemplates
+    while true; do
+      if [ ! -d "$DIR" ]; then
+        sleep 5
+        continue
+      fi
+      if kubectl -n argo apply -f "$DIR" >/tmp/apply.log 2>&1; then
+        echo "applied $(ls "$DIR"/*.yaml 2>/dev/null | wc -l) Horizon WorkflowTemplates"
+      else
+        echo "kubectl apply failed:"
+        cat /tmp/apply.log
+      fi
+      for t in $(kubectl -n argo get workflowtemplates \
+        -l app.kubernetes.io/managed-by=horizon-git-sync \
+        -o jsonpath='{.items[*].metadata.name}' 2>/dev/null); do
+        if [ ! -f "$DIR/$t.yaml" ]; then
+          kubectl -n argo delete workflowtemplate "$t" --ignore-not-found >/dev/null 2>&1 || true
+          echo "pruned $t"
+        fi
+      done
+      sleep 30
+    done
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: horizon-template-sync
+  namespace: argo
+  labels:
+    app.kubernetes.io/name: horizon-template-sync
+    app.kubernetes.io/part-of: horizon
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: horizon-template-sync
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: horizon-template-sync
+        app.kubernetes.io/part-of: horizon
+    spec:
+      serviceAccountName: horizon-template-sync
+      containers:
+        - name: git-sync
+          image: docker.io/willdockerhub/git-sync:v3.5.0
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: GIT_SYNC_REPO
+              value: https://github.com/mehrabix/argo-horizon-workflows.git
+            - name: GIT_SYNC_BRANCH
+              value: main
+            - name: GIT_SYNC_REV
+              value: HEAD
+            - name: GIT_SYNC_DEPTH
+              value: "1"
+            - name: GIT_SYNC_ROOT
+              value: /git
+            - name: GIT_SYNC_DEST
+              value: repo
+            - name: GIT_SYNC_ADD_USER
+              value: "true"
+            - name: GIT_SYNC_WAIT
+              value: "30"
+            - name: GIT_SYNC_HTTP_BIND
+              value: ":1234"
+          volumeMounts:
+            - name: git
+              mountPath: /git
+        - name: applier
+          image: docker.io/alpine/k8s:1.30.0
+          imagePullPolicy: IfNotPresent
+          command:
+            - /bin/sh
+            - /scripts/sync.sh
+          volumeMounts:
+            - name: git
+              mountPath: /git
+              readOnly: true
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+      volumes:
+        - name: git
+          emptyDir: {}
+        - name: scripts
+          configMap:
+            name: horizon-template-sync-script

@@ -11,9 +11,10 @@ time; its generated password and TOTP enrollment live only in the cluster.
 
 This repository is separate from
 [`argo-workflows-client-auth`](https://github.com/mehrabix/argo-workflows-client-auth)
-(Argo Workflows client access-token auth), `airflow-totp-k8s`, and
-`airflow-totp`. **No passwords, client secrets, tokens, or TOTP secrets are
-stored in this repository.**
+(Argo Workflows client access-token auth), `airflow-totp-k8s`, `airflow-totp`,
+and [`argo-horizon-workflows`](https://github.com/mehrabix/argo-horizon-workflows)
+(VMware Horizon workflow templates). **No passwords, client secrets, tokens,
+or TOTP secrets are stored in this repository.**
 
 ## Repository layout
 
@@ -22,6 +23,8 @@ stored in this repository.**
 ├── helm/
 │   └── values.yaml               # Official argo/argo-workflows chart values (SSO + RBAC)
 ├── k8s/
+│   ├── horizon/
+│   │   └── sync.yaml             # git-sync + kubectl applier for Horizon WorkflowTemplates
 │   └── keycloak/
 │       ├── namespace.yaml        # keycloak namespace
 │       ├── postgres.yaml         # PostgreSQL 17 Service + StatefulSet (2Gi PVC)
@@ -29,6 +32,7 @@ stored in this repository.**
 │       └── realm.json            # Keycloak realm/client/TOTP template (secret placeholder)
 ├── scripts/
 │   ├── deploy.sh                 # Generates secrets, deploys Keycloak + Argo, configures realm
+│   ├── deploy-horizon.sh         # Deploys Horizon WorkflowTemplate git sync; optional credentials
 │   ├── setup-keycloak.sh         # kcadm.sh setup: TOTP policy, CONFIGURE_TOTP, test user
 │   ├── verify-totp.sh            # Runs verify_totp.py with creds from Kubernetes Secret
 │   ├── verify_totp.py            # Live OIDC/TOTP login tests and Argo API checks
@@ -98,6 +102,18 @@ stored in this repository.**
 - **Smoke workflow** in `workflows/smoke-test.yaml` running under
   `argo-workflow` and validating container execution plus the Airflow/DagSmith/
   TOTP image packages.
+- **Horizon WorkflowTemplate sync** (`k8s/horizon/sync.yaml`) in namespace
+  `argo`, release-independent Deployment `horizon-template-sync`:
+  - git-sync sidecar (`docker.io/willdockerhub/git-sync:v3.5.0`) polls
+    `https://github.com/mehrabix/argo-horizon-workflows` (`main`) every 30s
+    into a shared `emptyDir`.
+  - applier container (`docker.io/alpine/k8s:1.30.0`) runs `kubectl apply` on
+    `workflowtemplates/*.yaml` and prunes removed templates labelled
+    `app.kubernetes.io/managed-by=horizon-git-sync`.
+  - The separate workflows repository contains 141 individual
+    `WorkflowTemplate` manifests (`horizon-<task>`) plus the shared runner and
+    Horizon helper package. Horizon API credentials, if needed, are read from
+    Secret `argo/horizon-credentials`; none are stored in git.
 
 ## Prerequisites
 
@@ -111,6 +127,10 @@ stored in this repository.**
   - `quay.io/argoproj/argo-workflows-crdinstaller:v4.1.7`
   - `busybox:1.36`
   - `ghcr.io/mehrabix/airflow-totp:3.4.1-dagsmith` (smoke test only)
+  - `docker.io/willdockerhub/git-sync:v3.5.0` (Horizon template sync)
+  - `docker.io/alpine/k8s:1.30.0` (Horizon template sync applier)
+  - `docker.io/alpine/git:2.45.2` and `docker.io/library/python:3.12-slim`
+    (Horizon workflow pods; `requests` is installed at workflow start)
 - Local ports `30080` (Keycloak) and `2746` (Argo Server) free for
   port-forwards.
 
@@ -136,6 +156,15 @@ The script performs these steps:
 6. Installs/upgrades the official `argo/argo-workflows` chart with
    `helm/values.yaml` and the hostAliases override, then waits for the Argo
    server/controller and the `argo-sso-user` token Secret.
+7. Deploys the Horizon WorkflowTemplate git sync (`scripts/deploy-horizon.sh`)
+   and waits for all 141 `horizon-*` WorkflowTemplates to be applied. Set
+   `DEPLOY_HORIZON=0` to skip this step.
+
+To configure Horizon REST credentials at deploy time, export
+`HORIZON_URL`, `HORIZON_USERNAME`, `HORIZON_PASSWORD` (and optionally
+`HORIZON_DOMAIN`, `HORIZON_VERIFY_SSL`) before running `deploy.sh` or
+`scripts/deploy-horizon.sh`. They are written to Secret
+`argo/horizon-credentials` and never printed or committed.
 
 ### Start port-forwards
 
@@ -200,6 +229,43 @@ this for localhost, and `verify_totp.py` handles it explicitly for local HTTP
 testing. Because TOTP codes are non-reusable, the script waits for the next
 30-second code window before the final valid later-login check if the
 enrollment code is still current.
+
+## Horizon workflows (git-based, separate repository)
+
+VMware Horizon workflows are maintained as 141 individual Argo
+`WorkflowTemplate` resources in the separate public repository
+[`mehrabix/argo-horizon-workflows`](https://github.com/mehrabix/argo-horizon-workflows)
+(each Horizon task gets its own template `horizon-<task>` with a generated
+parameter form; shared runner and helper package live in that repo).
+
+The sync is applied automatically by `scripts/deploy.sh` (or directly):
+
+```bash
+./scripts/deploy-horizon.sh
+```
+
+Check the live sync and list templates:
+
+```bash
+kubectl -n argo logs deployment/horizon-template-sync --all-containers --tail=20
+kubectl -n argo get workflowtemplates -l app.kubernetes.io/part-of=horizon
+```
+
+To change workflows, commit and push to `mehrabix/argo-horizon-workflows`
+(`workflowtemplates/`, `runner/`, `lib/`, `param_schema.json`). Git-sync picks
+up the new `main` revision within about 30 seconds; workflow pods clone that
+same branch on each run.
+
+For tasks that call the Horizon REST API, create the credentials Secret in the
+cluster (values are never stored in git):
+
+```bash
+kubectl -n argo create secret generic horizon-credentials   --from-literal=url=https://horizon-cs01.example.com   --from-literal=username=service-account   --from-literal=password='...'   --from-literal=domain=CORP   --from-literal=verify_ssl=true
+```
+
+Tasks that do not call Horizon (such as `horizon-rows-to-csv`) run without
+this Secret. In the Argo UI, open **Templates**, select a `horizon-*`
+template, fill its generated parameter form, and submit.
 
 ## Smoke workflow
 
@@ -283,5 +349,6 @@ the Argo Workflows CRDs (this deletes all Workflow resources in the cluster).
 ## Related projects
 
 - [`argo-workflows-client-auth`](https://github.com/mehrabix/argo-workflows-client-auth) — Argo Workflows client access-token auth repo.
-- [`airflow-totp-k8s`](https://github.com/mehrabix/airflow-totp-k8s) — Kubernetes Airflow with official Helm chart, TOTP, DagSmith, Argo CD manifests.
+- [`argo-horizon-workflows`](https://github.com/mehrabix/argo-horizon-workflows) — 141 VMware Horizon Argo WorkflowTemplates with generated parameter forms.
+- [`airflow-totp-k8s`](https://github.com/mehrabix/airflow-totp-k8s) — Kubernetes Airflow with official Helm chart, TOTP, DagSmith, git-synced Horizon DAGs.
 - [`airflow-totp`](https://github.com/mehrabix/airflow-totp) — Docker Compose Airflow with TOTP + DagSmith.

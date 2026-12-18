@@ -10,7 +10,7 @@ missing or wrong codes are rejected. A test user (`argo`) is created at deploy
 time; its generated password and TOTP enrollment live only in the cluster.
 
 This repository is separate from
-[`airflow-totp-argo-workflows`](https://github.com/mehrabix/airflow-totp-argo-workflows)
+[`argo-workflows-client-auth`](https://github.com/mehrabix/argo-workflows-client-auth)
 (Argo Workflows client access-token auth), `airflow-totp-k8s`, and
 `airflow-totp`. **No passwords, client secrets, tokens, or TOTP secrets are
 stored in this repository.**
@@ -234,7 +234,7 @@ TOTP auth manager modules present
 ## API / CLI access
 
 This deployment uses `authModes: [sso]` only; the separate
-`airflow-totp-argo-workflows` repository documents ServiceAccount access-token
+`argo-workflows-client-auth` repository documents ServiceAccount access-token
 client authentication. Argo SSO issues an encrypted session token with prefix
 `Bearer v2:`. After browser login, the `authorization` cookie holds that value;
 API calls can use either the cookie or the `Authorization` header:
@@ -282,6 +282,6 @@ the Argo Workflows CRDs (this deletes all Workflow resources in the cluster).
 
 ## Related projects
 
-- [`airflow-totp-argo-workflows`](https://github.com/mehrabix/airflow-totp-argo-workflows) — Argo Workflows client access-token auth repo.
+- [`argo-workflows-client-auth`](https://github.com/mehrabix/argo-workflows-client-auth) — Argo Workflows client access-token auth repo.
 - [`airflow-totp-k8s`](https://github.com/mehrabix/airflow-totp-k8s) — Kubernetes Airflow with official Helm chart, TOTP, DagSmith, Argo CD manifests.
 - [`airflow-totp`](https://github.com/mehrabix/airflow-totp) — Docker Compose Airflow with TOTP + DagSmith.

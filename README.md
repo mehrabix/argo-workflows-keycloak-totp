@@ -262,9 +262,9 @@ kubectl -n argo get workflowtemplates -l app.kubernetes.io/part-of=horizon
 ```
 
 To change workflows, commit and push to `mehrabix/argo-horizon-workflows`
-(`workflowtemplates/`, `runner/`, `lib/`, `param_schema.json`). Git-sync picks
-up the new `main` revision within about 30 seconds; workflow pods clone that
-same branch on each run.
+(`workflowtemplates/`, `horizon_tasks/`, `runner/`, `param_schema.json`).
+Git-sync picks up the new `main` revision within about 30 seconds; workflow
+pods clone that same branch on each run.
 
 For tasks that call the Horizon REST API, create the credentials Secret in the
 cluster (values are never stored in git):

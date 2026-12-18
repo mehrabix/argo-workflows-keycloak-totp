@@ -12,9 +12,11 @@ time; its generated password and TOTP enrollment live only in the cluster.
 This repository is separate from
 [`argo-workflows-client-auth`](https://github.com/mehrabix/argo-workflows-client-auth)
 (Argo Workflows client access-token auth), `airflow-totp-k8s`, `airflow-totp`,
-and [`argo-horizon-workflows`](https://github.com/mehrabix/argo-horizon-workflows)
-(VMware Horizon workflow templates). **No passwords, client secrets, tokens,
-or TOTP secrets are stored in this repository.**
+[`airflow-horizon`](https://github.com/mehrabix/airflow-horizon) (Airflow
+Horizon workflows), and
+[`argo-horizon-workflows`](https://github.com/mehrabix/argo-horizon-workflows)
+(VMware Horizon Argo workflow templates). **No passwords, client secrets,
+tokens, or TOTP secrets are stored in this repository.**
 
 ## Repository layout
 
@@ -97,6 +99,12 @@ or TOTP secrets are stored in this repository.**
       requires manual token Secrets for SSO RBAC).
     - RoleBinding `argo-sso-user` binding it to the chart-managed namespaced
       Role `argo-workflows-server`.
+    - ClusterRole/ClusterRoleBinding `argo-sso-user-full` granting full access
+      to all `argoproj.io` resources cluster-wide (including
+      `ClusterWorkflowTemplates`, so every Argo UI/API view works).
+    - RoleBinding `argo-sso-user-admin` granting the built-in `admin`
+      ClusterRole in namespace `argo` for pods, logs, events, secrets, and
+      other namespaced resources used by the Argo UI/API.
   - `workflow.serviceAccount.create: true` creates `argo-workflow` with
     `workflow.rbac.create: true`; server and controller RBAC are chart-managed.
 - **Smoke workflow** in `workflows/smoke-test.yaml` running under
@@ -236,7 +244,9 @@ VMware Horizon workflows are maintained as 141 individual Argo
 `WorkflowTemplate` resources in the separate public repository
 [`mehrabix/argo-horizon-workflows`](https://github.com/mehrabix/argo-horizon-workflows)
 (each Horizon task gets its own template `horizon-<task>` with a generated
-parameter form; shared runner and helper package live in that repo).
+parameter form; shared runner and helper package live in that repo). The
+Airflow equivalent lives in
+[`mehrabix/airflow-horizon`](https://github.com/mehrabix/airflow-horizon).
 
 The sync is applied automatically by `scripts/deploy.sh` (or directly):
 
@@ -350,5 +360,6 @@ the Argo Workflows CRDs (this deletes all Workflow resources in the cluster).
 
 - [`argo-workflows-client-auth`](https://github.com/mehrabix/argo-workflows-client-auth) — Argo Workflows client access-token auth repo.
 - [`argo-horizon-workflows`](https://github.com/mehrabix/argo-horizon-workflows) — 141 VMware Horizon Argo WorkflowTemplates with generated parameter forms.
+- [`airflow-horizon`](https://github.com/mehrabix/airflow-horizon) — 141 VMware Horizon Airflow/DagSmith DAGs with generated parameter forms.
 - [`airflow-totp-k8s`](https://github.com/mehrabix/airflow-totp-k8s) — Kubernetes Airflow with official Helm chart, TOTP, DagSmith, git-synced Horizon DAGs.
 - [`airflow-totp`](https://github.com/mehrabix/airflow-totp) — Docker Compose Airflow with TOTP + DagSmith.

@@ -119,9 +119,11 @@ tokens, or TOTP secrets are stored in this repository.**
     `workflowtemplates/*.yaml` and prunes removed templates labelled
     `app.kubernetes.io/managed-by=horizon-git-sync`.
   - The separate workflows repository contains 141 individual
-    `WorkflowTemplate` manifests (`horizon-<task>`) plus the shared runner and
-    Horizon helper package. Horizon API credentials, if needed, are read from
-    Secret `argo/horizon-credentials`; none are stored in git.
+    `WorkflowTemplate` manifests (`horizon-<task>`), each a multi-step DAG
+    (`validate-params`, optional `check-credentials`, and `run-task`), plus
+    the shared runner and Horizon helper package. Horizon API credentials, if
+    needed, are read from Secret `argo/horizon-credentials`; none are stored
+    in git.
 
 ## Prerequisites
 
